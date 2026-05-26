@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QRGuard - Deteksi QR Code Berbahaya (IDS)</title>
+    <meta name="description"
+        content="Sistem deteksi dini ancaman quishing menggunakan Rule-Based Intrusion Detection System. Lindungi diri Anda dari tautan QR Code berbahaya.">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/static/css/style.css">
+    <script>
+        const savedTheme = localStorage.getItem('qrguard_theme') || 'system';
+        if (savedTheme === 'dark' || (savedTheme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.setAttribute('data-theme', 'dark');
+        }
+    </script>
+</head>
+
+<body>
+    <div class="background-blobs">
+        <div class="blob blob-1"></div>
+        <div class="blob blob-2"></div>
+    </div>
+
+    <main class="container">
+        <header class="header">
+            <div class="header-top">
+                <div class="logo">
+                    <i class="fa-solid fa-shield-halved"></i>
+                    <h1>QRGuard</h1>
+                </div>
+                <div class="theme-switch" id="theme-switch">
+                    <button class="theme-btn" data-theme-val="light" aria-label="Light Theme" title="Light Theme"><i class="fa-solid fa-sun"></i></button>
+                    <button class="theme-btn" data-theme-val="dark" aria-label="Dark Theme" title="Dark Theme"><i class="fa-solid fa-moon"></i></button>
+                    <button class="theme-btn active" data-theme-val="system" aria-label="System Theme" title="System Theme"><i class="fa-solid fa-desktop"></i></button>
+                </div>
+            </div>
+            <p class="subtitle">Sistem Deteksi Quishing Berbasis Aturan (IDS)</p>
+        </header>
+
+        <!-- STATE 1: Home (upload + camera buttons) -->
+        <section id="state-home" class="state-section">
+            <input type="file" id="file-input" accept="image/*" hidden>
+            <div class="upload-area" id="upload-area">
+                <div class="upload-content">
+                    <div class="icon-container">
+                        <i class="fa-solid fa-qrcode upload-icon"></i>
+                    </div>
+                    <h2>Pindai QR Code</h2>
+                    <p>Unggah gambar QR Code atau gunakan kamera secara langsung.</p>
+                    <div class="upload-buttons">
+                        <button class="btn-upload" id="btn-gallery">
+                            <i class="fa-solid fa-image"></i> Dari Galeri
+                        </button>
+                        <button class="btn-upload btn-camera" id="btn-start-camera">
+                            <i class="fa-solid fa-camera"></i> Buka Kamera
+                        </button>
+                    </div>
+                    <span class="file-hint">Seret & lepas gambar di sini atau klik tombol di atas</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- STATE 2: Live Camera Scanner -->
+        <section id="state-camera" class="state-section hidden">
+            <div class="scanner-wrapper">
+                <video id="camera-video" playsinline autoplay muted></video>
+                <canvas id="camera-canvas" hidden></canvas>
+                <div class="scanner-overlay">
+                    <div class="scanner-viewport">
+                        <div class="corner tl"></div>
+                        <div class="corner tr"></div>
+                        <div class="corner bl"></div>
+                        <div class="corner br"></div>
+                        <div class="scan-line"></div>
+                    </div>
+                    <p class="scan-hint" id="scan-hint">Arahkan kamera ke QR Code</p>
+                </div>
+            </div>
+            <button class="btn-secondary" id="btn-stop-camera">
+                <i class="fa-solid fa-xmark"></i> Tutup Kamera
+            </button>
+        </section>
+
+        <!-- STATE 3: Loading -->
+        <section id="state-loading" class="state-section hidden">
+            <div class="loading-state">
+                <div class="spinner"></div>
+                <p>Memindai & Menganalisis Ancaman...</p>
+            </div>
+        </section>
+
+        <!-- STATE 4: Hasil Analisis -->
+        <section id="state-result" class="state-section hidden">
+            <div class="result-card" id="result-card">
+                <div class="result-header">
+                    <div class="status-icon" id="status-icon">
+                        <i class="fa-solid fa-check"></i>
+                    </div>
+                    <h2 id="status-title">Aman (Safe)</h2>
+                </div>
+                <div class="url-box">
+                    <span class="label">URL Terdeteksi:</span>
+                    <a href="#" id="detected-url" target="_blank" rel="noopener noreferrer">https://example.com</a>
+                </div>
+                <div class="score-container">
+                    <div class="score-label">Indikator Ancaman: <span id="threat-score">0</span>/5+</div>
+                    <div class="score-bar">
+                        <div class="score-fill" id="score-fill"></div>
+                    </div>
+                </div>
+                <div class="analysis-details">
+                    <h3><i class="fa-solid fa-clipboard-list"></i> Log Analisis (Rule-Based)</h3>
+                    <ul class="reason-list" id="reason-list"></ul>
+                </div>
+                <button class="btn-reset" id="btn-reset">
+                    <i class="fa-solid fa-rotate-right"></i> Pindai QR Code Lain
+                </button>
+            </div>
+        </section>
+
+        <!-- STATE 5: Riwayat Pemindaian -->
+        <section id="state-history" class="history-section">
+            <div class="history-card">
+                <div class="history-header">
+                    <div class="history-title">
+                        <i class="fa-solid fa-clock-rotate-left"></i>
+                        <h2>Riwayat Pemindaian</h2>
+                    </div>
+                    <div class="history-actions" style="display: flex; align-items: center; gap: 0.5rem;">
+                        <button class="btn-clear-history hidden" id="btn-clear-history" title="Hapus Semua Riwayat">
+                            <i class="fa-solid fa-trash-can"></i> Bersihkan
+                        </button>
+                        <button class="btn-refresh" id="btn-refresh-logs" title="Muat Ulang Riwayat">
+                            <i class="fa-solid fa-rotate"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="history-controls">
+                    <div class="search-box">
+                        <i class="fa-solid fa-magnifying-glass search-icon"></i>
+                        <input type="text" id="log-search" placeholder="Cari URL terdeteksi...">
+                    </div>
+                    <div class="filter-buttons">
+                        <button class="btn-filter active" data-filter="all">Semua (<span
+                                id="count-all">0</span>)</button>
+                        <button class="btn-filter filter-safe" data-filter="Aman">Aman (<span
+                                id="count-safe">0</span>)</button>
+                        <button class="btn-filter filter-warning" data-filter="Mencurigakan">Mencurigakan (<span
+                                id="count-warning">0</span>)</button>
+                        <button class="btn-filter filter-danger" data-filter="Berbahaya">Bahaya (<span
+                                id="count-danger">0</span>)</button>
+                    </div>
+                </div>
+
+                <div class="log-list-wrapper">
+                    <div id="log-list" class="log-list">
+                        <!-- Log items will be dynamically generated by JS -->
+                    </div>
+                    <div id="log-empty" class="log-empty hidden">
+                        <i class="fa-solid fa-folder-open"></i>
+                        <p>Tidak ada riwayat pemindaian yang ditemukan.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="info-section">
+            <div class="info-card">
+                <h3><i class="fa-solid fa-circle-info"></i> Apa itu Quishing?</h3>
+                <p>Quishing (QR Phishing) adalah teknik penipuan dimana pelaku menyematkan tautan berbahaya ke dalam QR
+                    Code. Sistem ini menggunakan metode <strong>Intrusion Detection System (IDS)</strong> dengan basis
+                    aturan (Rule-Based Detection) untuk mendeteksi anomali pada URL yang tersembunyi di dalam QR Code.
+                </p>
+            </div>
+        </section>
+    </main>
+
+    <!-- Confirmation Modal -->
+    <div id="confirm-modal" class="modal-overlay hidden">
+        <div class="modal-card">
+            <div class="modal-icon warning">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <h3 id="modal-title">Hapus Riwayat?</h3>
+            <p id="modal-desc">Tindakan ini tidak dapat dibatalkan.</p>
+            <div class="modal-buttons">
+                <button class="btn-cancel" id="btn-modal-cancel">Batal</button>
+                <button class="btn-danger" id="btn-modal-confirm">Ya, Hapus</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="toast-container"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+    <script src="/static/js/script.js"></script>
+</body>
+
+</html>
